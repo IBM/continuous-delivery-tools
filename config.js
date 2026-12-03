@@ -27,7 +27,7 @@ Examples:
 
 const DOCS_URL = 'https://github.com/IBM/continuous-delivery-tools';
 
-const SOURCE_REGIONS = [
+const DEFAULT_SOURCE_REGIONS = [
 	'au-syd',
 	'br-sao',
 	'ca-tor',
@@ -37,6 +37,10 @@ const SOURCE_REGIONS = [
 	'us-east',
 	'us-south'
 ];
+
+// optionally override the list with a comma-separated env var, e.g. CD_TOOLS_SOURCE_REGIONS=us-south,eu-de
+const SOURCE_REGIONS_OVERRIDE = (process.env['CD_TOOLS_SOURCE_REGIONS'] ?? '').split(',').map((r) => r.trim().toLowerCase()).filter(Boolean);
+const SOURCE_REGIONS = SOURCE_REGIONS_OVERRIDE.length > 0 ? SOURCE_REGIONS_OVERRIDE : DEFAULT_SOURCE_REGIONS;
 
 const TARGET_REGIONS = [
 	'au-syd',
