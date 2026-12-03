@@ -1,6 +1,6 @@
 /**
  * Licensed Materials - Property of IBM
- * (c) Copyright IBM Corporation 2025. All Rights Reserved.
+ * (c) Copyright IBM Corporation 2025, 2026. All Rights Reserved.
  *
  * Note to U.S. Government Users Restricted Rights:
  * Use, duplication or disclosure restricted by GSA ADP Schedule
@@ -17,6 +17,7 @@ import { jsonToTf } from 'json-to-tf';
 import { validateToolchainId, validateGritUrl } from './validate.js';
 import { logger, LOG_STAGES } from './logger.js';
 import { escapeReservedChars, getRandChars, promptUserInput, replaceUrlRegion } from './utils.js';
+import { TARGET_REGIONS } from '../../config.js';
 
 const CLOUD_PLATFORM = process.env['IBMCLOUD_PLATFORM_DOMAIN'] || 'cloud.ibm.com';
 const DEV_MODE = CLOUD_PLATFORM !== 'cloud.ibm.com';
@@ -56,10 +57,15 @@ function setTerraformEnv(apiKey, verbosity) {
     }
 }
 
-async function initProviderFile(targetRegion, dir) {
+// the provider validates the region against its built-in list before honouring endpoint overrides, this workarounds it
+function getProviderRegion(region) {
+    return DEV_MODE || TARGET_REGIONS.includes(region) ? region : 'us-south';
+}
+
+async function initProviderFile(region, dir) {
     const newProviderTf = { 'provider': {}, 'terraform': { 'required_providers': {} }, 'variable': {} };
 
-    newProviderTf['provider']['ibm'] = [{ 'ibmcloud_api_key': '${var.ibmcloud_api_key}', 'region': targetRegion }];
+    newProviderTf['provider']['ibm'] = [{ 'ibmcloud_api_key': '${var.ibmcloud_api_key}', 'region': getProviderRegion(region) }];
     newProviderTf['terraform']['required_providers']['ibm'] = { 'source': 'IBM-Cloud/ibm' };
     newProviderTf['variable']['ibmcloud_api_key'] = {};
 
@@ -443,8 +449,19 @@ async function runTerraformInit(dir, verbosity) {
     return out;
 }
 
-async function runTerraformPlanGenerate(dir, fileName) {
-    return await execPromise(`terraform plan -generate-config-out="${fileName}"`, { cwd: dir });
+// unknown regions need explicit endpoints, scoped to this command only
+// so that a later terraform apply never inherits them
+function getSourceEndpointEnv(region) {
+    if (getProviderRegion(region) === region) return {};
+    return {
+        IBMCLOUD_TOOLCHAIN_ENDPOINT: `https://api.${region}.devops.cloud.ibm.com/toolchain/v2`,
+        IBMCLOUD_TEKTON_PIPELINE_ENDPOINT: `https://devops-api.${region}.devops.cloud.ibm.com/pipeline/v2`
+    };
+}
+
+async function runTerraformPlanGenerate(dir, fileName, region) {
+    const env = { ...process.env, ...getSourceEndpointEnv(region) };
+    return await execPromise(`terraform plan -generate-config-out="${fileName}"`, { cwd: dir, env });
 }
 
 // primarily used to get number of resources to be used
